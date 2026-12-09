@@ -7,6 +7,7 @@ use App\Models\Balance;
 use App\Models\Customer;
 use App\Models\Deposit;
 use App\Models\DepositAddress;
+use App\Models\EnergyRental;
 use App\Models\GasPolicy;
 use App\Models\PlatformSettings;
 use App\Models\TreasuryPayout;
@@ -21,6 +22,12 @@ use App\Support\Network;
 
 class ProfitPreviewBroadcaster implements BlockchainBroadcaster
 {
+    public ?array $tronResource = null;
+
+    public ?int $transferEnergy = null;
+
+    public int $broadcastCalls = 0;
+
     public function __construct(public ?string $fee = '0.20000000') {}
 
     public function broadcastSweep(TreasurySweep $sweep): ?string
@@ -50,7 +57,7 @@ class ProfitPreviewBroadcaster implements BlockchainBroadcaster
 
     public function getTronResource(int $index): ?array
     {
-        return null;
+        return $this->tronResource;
     }
 
     public function getTransactionReceipt(string $network, string $txHash): ?array
@@ -65,7 +72,7 @@ class ProfitPreviewBroadcaster implements BlockchainBroadcaster
 
     public function estimateTransferResources(string $network, bool $tokenTransfer, ?string $destination = null, ?int $sourceIndex = null): ?array
     {
-        return $this->fee === null ? null : ['fee' => $this->fee, 'energy' => null];
+        return $this->fee === null ? null : ['fee' => $this->fee, 'energy' => $this->transferEnergy];
     }
 
     public function broadcastTopUp(string $network, int $sourceIndex, int $destinationIndex, string $amount, string $fee): ?string
@@ -75,6 +82,8 @@ class ProfitPreviewBroadcaster implements BlockchainBroadcaster
 
     public function broadcastPayout(TreasuryPayout $payout): ?string
     {
+        $this->broadcastCalls++;
+
         return 'payout-tx-123';
     }
 }
@@ -341,4 +350,53 @@ test('owners are forbidden from the treasury page', function () {
     $this->actingAs($owner)
         ->get(route('admin.treasury'))
         ->assertForbidden();
+});
+
+test('a retry of a rental-pending payout reuses the same payout row', function () {
+    [$admin] = profitFixture(available: '200.00000000');
+    GasPolicy::where('network', 'native_trx')->update([
+        'energy_mode' => 'rent',
+        'rent_max_price_sun' => 90,
+        'rent_duration_sec' => 3600,
+    ]);
+    Http::fake([
+        'https://api.tronsave.io/v2/estimate-buy-resource' => Http::response(['error' => false, 'message' => 'Success', 'data' => ['unitPrice' => 64, 'durationSec' => 3600, 'estimateTrx' => 4160000, 'availableResource' => 100000]]),
+        'https://api.tronsave.io/v2/buy-resource' => Http::response(['error' => false, 'message' => 'Success', 'data' => ['orderId' => 'order-123']]),
+    ]);
+
+    $broadcaster = new ProfitPreviewBroadcaster;
+    $broadcaster->transferEnergy = 64285;
+    $broadcaster->tronResource = [
+        'energy_limit' => 0,
+        'energy_used' => 0,
+        'bandwidth_limit' => 0,
+        'bandwidth_used' => 0,
+        'free_bandwidth_limit' => 600,
+        'free_bandwidth_used' => 0,
+    ];
+    app()->instance(BlockchainBroadcaster::class, $broadcaster);
+
+    $component = Livewire::actingAs($admin)
+        ->test(TreasuryOverview::class)
+        ->call('openPayout', 'usdt_trc20')
+        ->set('payoutAmount', '30')
+        ->call('confirmPayout')
+        ->assertSet('payoutStep', 'error');
+
+    $payout = TreasuryPayout::where('status', 'pending')->sole();
+    expect(EnergyRental::count())->toBe(1)
+        ->and(EnergyRental::sole()->purposable_id)->toBe($payout->id)
+        ->and($broadcaster->broadcastCalls)->toBe(0);
+
+    // Second attempt with a different amount reuses the same row and rental.
+    $component
+        ->set('payoutAmount', '25')
+        ->call('confirmPayout')
+        ->assertSet('payoutStep', 'error');
+
+    $same = TreasuryPayout::where('status', 'pending')->sole();
+    expect($same->id)->toBe($payout->id)
+        ->and($same->amount)->toBe('25.00000000')
+        ->and(TreasuryPayout::where('network', 'usdt_trc20')->where('status', 'pending')->count())->toBe(1)
+        ->and(EnergyRental::count())->toBe(1);
 });

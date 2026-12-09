@@ -48,7 +48,12 @@
                             <flux:table.column>Withdrawable</flux:table.column>
                             <flux:table.column>Total profit</flux:table.column>
                             <flux:table.column>Owner liabilities</flux:table.column>
-                            <flux:table.column>Paid out</flux:table.column>
+                            <flux:table.column>
+                                Paid out
+                                @if ($this->paidOutSince)
+                                    <div class="text-xs font-normal text-zinc-500">since {{ $this->paidOutSince }}</div>
+                                @endif
+                            </flux:table.column>
                             <flux:table.column></flux:table.column>
                         </flux:table.columns>
                         <flux:table.rows>

@@ -20,6 +20,7 @@ class PlatformSettings extends Model
         'withdrawal_fee_buffer_percent',
         'profit_payout_warn_fee_percent',
         'profit_payout_block_fee_percent',
+        'paid_out_since',
     ];
 
     protected function casts(): array
@@ -31,6 +32,7 @@ class PlatformSettings extends Model
             'withdrawal_fee_buffer_percent' => 'decimal:2',
             'profit_payout_warn_fee_percent' => 'decimal:2',
             'profit_payout_block_fee_percent' => 'decimal:2',
+            'paid_out_since' => 'datetime',
         ];
     }
 

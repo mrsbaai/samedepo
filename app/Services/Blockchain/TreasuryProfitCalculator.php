@@ -6,6 +6,7 @@ namespace App\Services\Blockchain;
 
 use App\Models\Balance;
 use App\Models\Deposit;
+use App\Models\PlatformSettings;
 use App\Models\TreasuryPayout;
 use App\Models\TreasuryWallet;
 use App\Models\UsdValuation;
@@ -20,7 +21,11 @@ final class TreasuryProfitCalculator
         $unswept = $this->sum(Deposit::query()->withoutGlobalScope('owner')->where('network', $network)->whereIn('status', ['credited', 'forfeited'])->whereNull('swept_at')->sum('gross_amount'));
         $ownerBalances = $this->sum(Balance::query()->withoutGlobalScope('owner')->where('network', $network)->sum('amount'));
         $reservedWithdrawals = $this->sum(Withdrawal::query()->withoutGlobalScope('owner')->where('network', $network)->whereIn('status', ['pending', 'approved'])->sum('gross_amount'));
-        $paidOut = $this->sum(TreasuryPayout::query()->where('network', $network)->whereIn('status', ['sent', 'confirmed'])->sum('amount'));
+        $paidOut = $this->sum(TreasuryPayout::query()
+            ->where('network', $network)
+            ->whereIn('status', ['sent', 'confirmed'])
+            ->when(PlatformSettings::instance()->paid_out_since, fn ($q, $since) => $q->where('sent_at', '>=', $since))
+            ->sum('amount'));
         $liabilities = bcadd($ownerBalances, $reservedWithdrawals, 8);
         $assets = bcadd($available, $unswept, 8);
         $equity = bcsub($assets, $liabilities, 8);

@@ -102,3 +102,31 @@ test('it includes balances belonging to every owner', function () {
 
     expect((new TreasuryProfitCalculator)->forNetwork('bitcoin')['owner_balances'])->toBe('5.00000000');
 });
+
+test('paid_out_since filters which payouts count and leaves equity unchanged', function () {
+    seedProfitExample();
+
+    $old = TreasuryPayout::first();
+    $old->update(['sent_at' => now()->subDays(10)]);
+
+    TreasuryPayout::create([
+        'network' => 'usdt_trc20',
+        'destination_address' => 'T111111111111111111111111111111111',
+        'amount' => '7.00000000',
+        'status' => 'confirmed',
+        'created_by' => $old->created_by,
+        'sent_at' => now()->subDay(),
+    ]);
+
+    $calculator = new TreasuryProfitCalculator;
+
+    // No cutoff → both payouts count.
+    expect($calculator->forNetwork('usdt_trc20')['paid_out'])->toBe('12.00000000');
+
+    \App\Models\PlatformSettings::instance()->update(['paid_out_since' => now()->subDays(2)]);
+
+    $profit = $calculator->forNetwork('usdt_trc20');
+    expect($profit['paid_out'])->toBe('7.00000000')
+        ->and($profit['equity'])->toBe('30.00000000')
+        ->and($profit['withdrawable'])->toBe('30.00000000');
+});

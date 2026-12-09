@@ -107,7 +107,7 @@ test('withdrawal is untouched when treasury funds do not cover gross amount', fu
         ->and($withdrawal->amount_sent)->toBeNull()
         ->and($withdrawal->tx_hash)->toBeNull()
         ->and($wallet->fresh()->available_funds)->toBe('9.99999999')
-        ->and($broadcaster->estimates)->toBe(0)
+        ->and($broadcaster->estimates)->toBe(1)
         ->and($broadcaster->broadcasts)->toBe(0);
 });
 

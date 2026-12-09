@@ -62,7 +62,7 @@ class WithdrawalProcessor
             ->lockForUpdate()
             ->first();
 
-        if ($wallet === null || bccomp((string) $wallet->available_funds, (string) $withdrawal->gross_amount, 8) < 0) {
+        if ($wallet === null) {
             $this->block($withdrawal, 'treasury_insufficient_funds');
 
             return;
@@ -96,6 +96,16 @@ class WithdrawalProcessor
         $amountSent = bcsub((string) $withdrawal->gross_amount, bcadd($totalFee, $consolidation, 8), 8);
         if (bccomp($amountSent, '0', 8) < 0) {
             $amountSent = '0.00000000';
+        }
+
+        $treasurySpend = Network::isNative($withdrawal->network)
+            ? bcadd($amountSent, (string) $networkFeeNative, 8)
+            : $amountSent;
+
+        if (bccomp((string) $wallet->available_funds, $treasurySpend, 8) < 0) {
+            $this->block($withdrawal, 'treasury_insufficient_funds');
+
+            return;
         }
 
         $withdrawal->update([
@@ -133,9 +143,6 @@ class WithdrawalProcessor
             'usd_value' => $usdRate === null ? null : bcmul($amountSent, (string) $usdRate, 2),
         ]);
 
-        $treasurySpend = Network::isNative($withdrawal->network)
-            ? bcadd((string) $amountSent, (string) $withdrawal->network_fee_native, 8)
-            : $amountSent;
         $wallet->available_funds = bcsub((string) $wallet->available_funds, $treasurySpend, 8);
         $wallet->save();
 

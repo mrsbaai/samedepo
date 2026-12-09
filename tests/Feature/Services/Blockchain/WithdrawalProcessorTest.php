@@ -253,3 +253,66 @@ test('it stores the usd value at the live rate when sending', function () {
         ->and($withdrawal->fresh()->amount_sent)->toBe('0.95000000')
         ->and($withdrawal->fresh()->usd_value)->toBe('57000.00');
 });
+
+test('a token withdrawal sends when treasury covers amount sent but not gross', function () {
+    $withdrawal = withdrawal(['network' => 'usdt_erc20', 'gross_amount' => '10.00000000']);
+    TreasuryWallet::query()->where('network', 'usdt_erc20')->update(['available_funds' => '8.00000000']);
+    UsdValuation::updateOrCreate(['network' => 'native_eth'], ['conversion_value' => '2000.000000']);
+    UsdValuation::updateOrCreate(['network' => 'usdt_erc20'], ['conversion_value' => '1.000000']);
+
+    [$processor, $broadcaster] = withdrawalProcessor(fee: '0.00100000');
+    $processor->process();
+
+    // fee = 0.001 * 1.2 * 2000 = 2.4 → amount_sent = 7.6, all funded.
+    expect($withdrawal->fresh()->status)->toBe('sent')
+        ->and($withdrawal->fresh()->amount_sent)->toBe('7.60000000')
+        ->and($broadcaster->withdrawalIds)->toBe([$withdrawal->id])
+        ->and(TreasuryWallet::query()->where('network', 'usdt_erc20')->value('available_funds'))
+        ->toBe('0.40000000');
+});
+
+test('a token withdrawal is blocked when treasury cannot cover amount sent', function () {
+    $withdrawal = withdrawal(['network' => 'usdt_erc20', 'gross_amount' => '10.00000000']);
+    TreasuryWallet::query()->where('network', 'usdt_erc20')->update(['available_funds' => '5.00000000']);
+    UsdValuation::updateOrCreate(['network' => 'native_eth'], ['conversion_value' => '2000.000000']);
+    UsdValuation::updateOrCreate(['network' => 'usdt_erc20'], ['conversion_value' => '1.000000']);
+
+    [$processor, $broadcaster] = withdrawalProcessor(fee: '0.00100000');
+    $processor->process();
+
+    expect($withdrawal->fresh()->status)->toBe('pending')
+        ->and($withdrawal->fresh()->last_error)->toBe('treasury_insufficient_funds')
+        ->and($withdrawal->fresh()->network_fee)->toBeNull()
+        ->and($withdrawal->fresh()->amount_sent)->toBeNull()
+        ->and($broadcaster->withdrawalIds)->toBe([])
+        ->and(\App\Models\GasTopup::count())->toBe(0)
+        ->and(\App\Models\EnergyRental::count())->toBe(0)
+        ->and(TreasuryWallet::query()->where('network', 'usdt_erc20')->value('available_funds'))
+        ->toBe('5.00000000');
+});
+
+test('a native withdrawal needs amount sent plus the native network fee in treasury', function () {
+    // gross 10, buffered fee 0.12 → amount_sent 9.88, treasury spend 10.00.
+    $blocked = withdrawal(['gross_amount' => '10.00000000']);
+    TreasuryWallet::query()->where('network', 'bitcoin')->update(['available_funds' => '9.99000000']);
+
+    [$processor, $broadcaster] = withdrawalProcessor(fee: '0.10000000');
+    $processor->process();
+
+    expect($blocked->fresh()->status)->toBe('pending')
+        ->and($blocked->fresh()->last_error)->toBe('treasury_insufficient_funds')
+        ->and($broadcaster->withdrawalIds)->toBe([]);
+
+    $blocked->update(['status' => 'denied']);
+
+    $funded = withdrawal(['gross_amount' => '10.00000000']);
+    TreasuryWallet::query()->where('network', 'bitcoin')->update(['available_funds' => '10.00000000']);
+
+    (new WithdrawalProcessor($broadcaster))->process();
+
+    expect($funded->fresh()->status)->toBe('sent')
+        ->and($funded->fresh()->amount_sent)->toBe('9.88000000')
+        ->and($broadcaster->withdrawalIds)->toBe([$funded->id])
+        ->and(TreasuryWallet::query()->where('network', 'bitcoin')->value('available_funds'))
+        ->toBe('0.00000000');
+});

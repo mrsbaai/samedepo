@@ -384,3 +384,23 @@ test('another owner\'s short payments are not visible', function () {
         ->assertSee('my-credited-hash', false)
         ->assertDontSee('their-short-hash', false);
 });
+
+test('a deficit settlement ledger entry shows as a labeled adjustment', function () {
+    $owner = User::factory()->create(['role' => 'owner']);
+
+    LedgerEntry::factory()->create([
+        'user_id' => $owner->id,
+        'network' => 'bitcoin',
+        'amount' => '1.00000000',
+        'reason' => 'deficit_settlement',
+    ]);
+
+    $component = Livewire::actingAs($owner)
+        ->test(TransactionHistory::class)
+        ->set('typeFilter', 'adjustment');
+
+    $entries = collect($component->instance()->paginatedEntries->items());
+    expect($entries)->toHaveCount(1)
+        ->and($entries->first()['type'])->toBe('adjustment')
+        ->and($entries->first()['statusLabel'])->toBe('Deficit settlement');
+});

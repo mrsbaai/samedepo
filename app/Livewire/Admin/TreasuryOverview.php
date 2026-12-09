@@ -90,6 +90,12 @@ class TreasuryOverview extends Component
     }
 
     #[Computed]
+    public function paidOutSince(): ?string
+    {
+        return PlatformSettings::instance()->paid_out_since?->format('M j, Y');
+    }
+
+    #[Computed]
     public function wallets(): Collection
     {
         return TreasuryWallet::query()->orderBy('network')->get();
@@ -403,13 +409,28 @@ class TreasuryOverview extends Component
             return;
         }
 
-        $payout = TreasuryPayout::create([
-            'network' => $this->payoutNetwork,
-            'destination_address' => $this->payoutDestination,
-            'amount' => $this->payoutAmount,
-            'status' => 'pending',
-            'created_by' => auth()->id(),
-        ]);
+        $payout = TreasuryPayout::query()
+            ->where('network', $this->payoutNetwork)
+            ->where('status', 'pending')
+            ->latest('id')
+            ->first();
+
+        if ($payout !== null) {
+            $payout->update([
+                'amount' => $this->payoutAmount,
+                'destination_address' => $this->payoutDestination,
+                'created_by' => auth()->id(),
+                'error_message' => null,
+            ]);
+        } else {
+            $payout = TreasuryPayout::create([
+                'network' => $this->payoutNetwork,
+                'destination_address' => $this->payoutDestination,
+                'amount' => $this->payoutAmount,
+                'status' => 'pending',
+                'created_by' => auth()->id(),
+            ]);
+        }
 
         $success = app(TreasuryPayoutService::class)->send($payout);
 

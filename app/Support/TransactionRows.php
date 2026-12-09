@@ -110,7 +110,7 @@ final class TransactionRows
                         'withdrawal' => fn ($query) => $query->withoutGlobalScope('owner'),
                         'deposit' => fn ($query) => $query->withoutGlobalScope('owner'),
                     ])
-                    ->whereIn('reason', ['network_fee_adjustment', 'consolidation_fee', 'gas_recovery_credit', 'duplicate_credit_reversal', 'write_off'])
+                    ->whereIn('reason', ['network_fee_adjustment', 'consolidation_fee', 'gas_recovery_credit', 'duplicate_credit_reversal', 'write_off', 'deficit_settlement'])
                     ->when($dbNetwork !== null, fn ($query) => $query->where('network', $dbNetwork))
                     ->when($like !== null, fn ($query) => $query->where(function ($q) use ($like) {
                         $q->whereHas('withdrawal', fn ($w) => $w->withoutGlobalScope('owner')->where('tx_hash', 'like', $like))
@@ -301,6 +301,7 @@ final class TransactionRows
             'gas_recovery_credit' => 'Gas recovery credit',
             'duplicate_credit_reversal' => 'Duplicate credit reversed',
             'write_off' => 'Write-off',
+            'deficit_settlement' => 'Deficit settlement',
             default => 'Adjustment',
         };
 
