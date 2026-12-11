@@ -53,6 +53,12 @@ class TreasurySweepService
             ->get();
 
         foreach ($groups as $group) {
+            // Direct-settlement networks stamp swept_at at credit time, so
+            // they never reach this query — belt-and-braces guard anyway.
+            if (Network::settlesDirectly($group->network)) {
+                continue;
+            }
+
             DB::transaction(function () use ($group, $settings, $valuations): void {
                 $wallet = TreasuryWallet::query()
                     ->where('network', $group->network)
@@ -259,6 +265,10 @@ class TreasurySweepService
         foreach ($addressIds as $addressId) {
             DB::transaction(function () use ($addressId): void {
                 $network = DepositAddress::query()->whereKey($addressId)->value('network');
+
+                if (Network::settlesDirectly($network)) {
+                    return;
+                }
 
                 $wallet = TreasuryWallet::query()
                     ->where('network', $network)

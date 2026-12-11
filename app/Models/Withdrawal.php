@@ -22,6 +22,8 @@ class Withdrawal extends Model
         'broadcast_failed' => 'Last send attempt failed; retrying',
         'energy_float_low' => 'Waiting for TronSave float top-up',
         'energy_rent_unavailable' => 'Energy rental unavailable; retrying',
+        'funds_locked' => 'Waiting for recent XMR deposits to unlock',
+        'wallet_syncing' => 'Wallet is syncing; retrying',
     ];
 
     use BelongsToOwner;

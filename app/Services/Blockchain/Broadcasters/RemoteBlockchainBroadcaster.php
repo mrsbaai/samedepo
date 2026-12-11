@@ -19,7 +19,7 @@ use Illuminate\Support\Sleep;
 
 class RemoteBlockchainBroadcaster implements BlockchainBroadcaster, EstimatesTransferFee, ReportsLastError, SimulatesTransactions, SpeedsUpTransactions
 {
-    private const RETRYABLE_PATHS = ['/balance', '/receipt', '/fee', '/tron-resource'];
+    private const RETRYABLE_PATHS = ['/balance', '/receipt', '/fee', '/tron-resource', '/incoming', '/derive-address'];
 
     private const RETRYABLE_STATUSES = [502, 503, 504];
 
@@ -276,6 +276,45 @@ class RemoteBlockchainBroadcaster implements BlockchainBroadcaster, EstimatesTra
         ];
     }
 
+    /**
+     * Signer-derived address (address groups whose driver is `signer`). Null
+     * on failure — callers must not create an address row without it.
+     */
+    public function deriveAddress(string $network, int $index): ?string
+    {
+        $response = $this->post('/derive-address', [
+            'network' => $network,
+            'index' => $index,
+        ]);
+
+        if ($response?->successful()) {
+            return $response->json('data.address');
+        }
+
+        return null;
+    }
+
+    /**
+     * Signer-held incoming-transfer scan (e.g. Monero subaddresses).
+     *
+     * @param  array<int, int>  $indices  wallet subaddress (derivation) indexes
+     * @return array<int, array{tx_hash: string, address: string, index: int, amount: string, confirmations: int}>|null
+     */
+    public function incomingTransactions(string $network, array $indices, ?int $minHeight = null): ?array
+    {
+        $response = $this->post('/incoming', array_filter([
+            'network' => $network,
+            'indices' => array_values($indices),
+            'min_height' => $minHeight,
+        ], fn ($value) => $value !== null));
+
+        if ($response?->successful()) {
+            return $response->json('data.transactions');
+        }
+
+        return null;
+    }
+
     public function speedUp(string $network, int $index, string $txHash): ?array
     {
         $response = $this->post('/speedup', [
@@ -367,6 +406,8 @@ class RemoteBlockchainBroadcaster implements BlockchainBroadcaster, EstimatesTra
 
         return match ($error) {
             'insufficient_gas' => sprintf('insufficient_gas: required %s available %s', $json['required'] ?? '?', $json['available'] ?? '?'),
+            'funds_locked' => sprintf('funds_locked: unlocked %s required %s', $json['unlocked'] ?? '?', $json['required'] ?? '?'),
+            'wallet_syncing' => 'wallet_syncing: wallet still syncing',
             'broadcast_failed' => 'broadcast_failed: '.($json['message'] ?? 'unknown'),
             default => sprintf('http_%d: %s', $response->status(), mb_substr($response->body(), 0, 200)),
         };

@@ -216,6 +216,16 @@ final class Network
         return self::family($key) === 'evm';
     }
 
+    /**
+     * Direct-settlement networks (e.g. subaddress networks where every deposit
+     * address already belongs to the treasury wallet) credit straight into
+     * `treasury_wallets.available_funds` and never create sweep rows.
+     */
+    public static function settlesDirectly(string $key): bool
+    {
+        return (self::get($key)['settlement'] ?? 'sweep') === 'direct';
+    }
+
     public static function isStablecoin(string $key): bool
     {
         return self::exists($key) && in_array(self::symbol($key), ['USDT', 'USDC'], true);

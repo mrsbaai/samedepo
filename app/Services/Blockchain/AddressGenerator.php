@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace App\Services\Blockchain;
 
+use App\Services\Blockchain\Broadcasters\BlockchainBroadcaster;
+use App\Services\Blockchain\Broadcasters\RemoteBlockchainBroadcaster;
 use App\Support\Network;
 use Nimiq\XPub;
 use RuntimeException;
 
 class AddressGenerator
 {
+    public function __construct(private readonly ?BlockchainBroadcaster $broadcaster = null) {}
+
     public function networks(): array
     {
         return Network::keys();
@@ -27,6 +31,11 @@ class AddressGenerator
         }
 
         $group = Network::addressGroup($network);
+
+        if ($this->groupDriver($group) === 'signer') {
+            return $this->deriveViaSigner($network, $index);
+        }
+
         $xpubKey = Network::xpubEnv($network);
         $xpub = $xpubKey === null ? null : config($xpubKey);
 
@@ -43,6 +52,10 @@ class AddressGenerator
      */
     public function deriveTreasuryAddress(string $network, int $index, ?string $xpub = null): string
     {
+        if ($this->groupDriver(Network::addressGroup($network)) === 'signer') {
+            return $this->deriveViaSigner($network, $index);
+        }
+
         $xpubKey = Network::xpubEnv($network);
         $xpub ??= $xpubKey === null ? null : config($xpubKey);
 
@@ -57,6 +70,33 @@ class AddressGenerator
      * Derive an address from an xpub for one registry address group. The
      * group's `driver` in `networks.address_groups` selects the encoding.
      */
+    private function groupDriver(string $group): ?string
+    {
+        return config("networks.address_groups.{$group}.driver");
+    }
+
+    /**
+     * Signer-held derivation (address group driver `signer`): the signer
+     * derives the address and expands its wallet to watch it. A signer
+     * failure propagates — callers must not create empty address rows.
+     */
+    private function deriveViaSigner(string $network, int $index): string
+    {
+        $broadcaster = $this->broadcaster ?? app(BlockchainBroadcaster::class);
+
+        if (! $broadcaster instanceof RemoteBlockchainBroadcaster) {
+            throw new RuntimeException('Signer-derived addresses need the remote signer broadcaster.');
+        }
+
+        $address = $broadcaster->deriveAddress($network, $index);
+
+        if ($address === null) {
+            throw new RuntimeException('Signer could not derive an address for network: '.$network);
+        }
+
+        return $address;
+    }
+
     private function deriveForGroup(string $group, string $xpub, int $index): string
     {
         $meta = config("networks.address_groups.{$group}");

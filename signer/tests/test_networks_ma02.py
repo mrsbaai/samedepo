@@ -13,7 +13,7 @@ TEST_MNEMONIC = (
 
 NETWORK_KEYS = [
     "bitcoin", "litecoin", "ethereum", "usdt_erc20", "usdc_erc20",
-    "usdt_trc20", "usdt_bep20", "usdc_bep20", "bnb",
+    "usdt_trc20", "usdt_bep20", "usdc_bep20", "bnb", "monero",
 ]
 
 
@@ -29,7 +29,7 @@ def test_seed(monkeypatch):
     monkeypatch.setattr(keys, "_seed_for", lambda network: TEST_MNEMONIC)
 
 
-def test_registry_has_all_nine_networks():
+def test_registry_has_all_ten_networks():
     assert sorted(config.NETWORKS.keys()) == sorted(NETWORK_KEYS)
     for key in NETWORK_KEYS:
         entry = config.NETWORKS[key]

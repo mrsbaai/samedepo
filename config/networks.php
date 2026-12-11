@@ -321,6 +321,34 @@ return [
             'settings' => ['min_deposit' => '0.01000000', 'withdrawal_min_usd' => '100.00', 'sweep_min_usd' => '10.00'],
         ],
 
+        'monero' => [
+            'label' => 'Monero',
+            'symbol' => 'XMR',
+            'decimals' => 8,
+            'family' => 'monero',
+            'chain' => 'monero',
+            'kind' => 'native',
+            'native_key' => 'monero',
+            'contract' => null,
+            'token_decimals' => null,
+            'confirmations' => 3,
+            'scan_interval' => 5,
+            'provider' => [
+                'driver' => 'monero_signer',
+            ],
+            'coingecko_id' => 'monero',
+            'explorer_tx' => 'https://xmrchain.net/tx/{hash}',
+            'address_group' => 'monero',
+            'xpub' => null,
+            'slug' => 'monero',
+            'chart_color' => 'orange-600',
+            'icon' => 'xmr',
+            'withdrawal_tip' => 'Tip: a withdrawal sent while recent XMR deposits are still unlocking waits a few minutes, then goes out automatically.',
+            'enabled' => env('NETWORK_MONERO_ENABLED', false),
+            'settlement' => 'direct',
+            'settings' => ['min_deposit' => '0.03100000', 'withdrawal_min_usd' => '100.00', 'sweep_min_usd' => '0.00'],
+        ],
+
     ],
 
     /*
@@ -361,6 +389,7 @@ return [
         'ethereum' => 'Ethereum',
         'bsc' => 'BSC',
         'tron' => 'TRON',
+        'monero' => 'Monero',
     ],
 
     /*
@@ -372,6 +401,7 @@ return [
         'ethereum' => 'eth',
         'bsc' => 'bnb',
         'tron' => 'trx',
+        'monero' => 'xmr',
     ],
 
     'address_groups' => [
@@ -400,6 +430,12 @@ return [
             'address_regex' => '/^T[1-9A-HJ-NP-Za-km-z]{33}$/',
             'address_hint' => 'a TRON address starting with T',
             'example_address' => 'TXn9...v4mQ2',
+        ],
+        'monero' => [
+            'driver' => 'signer',
+            'address_regex' => '/^([48][1-9A-HJ-NP-Za-km-z]{94}|4[1-9A-HJ-NP-Za-km-z]{105})$/',
+            'address_hint' => 'a Monero address (4… or 8…)',
+            'example_address' => '84Ab...q9Xz',
         ],
     ],
 

@@ -510,8 +510,43 @@ def _erc20_sweep(source_index: int, destination_index: int, amount: str, fee: st
     return _erc20_transfer(source_index, dest, amount, fee, network)
 
 
+def _monero_withdrawal(destination: str, amount: str, fee: str) -> Optional[str]:
+    """Send XMR from account 0. Fee comes out of the amount (native fee mode),
+    so the destination receives amount - fee. Dry run builds the tx with
+    do_not_relay and records checks instead of broadcasting."""
+    from samedepo_signer import monero
+
+    if not monero.synced():
+        _check("synced", False, "wallet trails daemon by more than 2 blocks")
+        raise monero.WalletSyncing()
+    _check("synced", True, "wallet height within 2 blocks of daemon")
+
+    send_atomic = monero.to_atomic(amount) - monero.to_atomic(fee)
+    if send_atomic <= 0:
+        raise ValueError("Amount must be greater than fee")
+
+    unlocked = monero.unlocked_atomic()
+    required = monero.to_atomic(amount)
+    _check(
+        "unlocked_balance",
+        unlocked >= required,
+        f"required {monero.from_atomic_floor(required)} unlocked {monero.from_atomic_floor(unlocked)}",
+    )
+    if unlocked < required:
+        raise monero.FundsLocked(monero.from_atomic_floor(unlocked), monero.from_atomic_floor(required))
+
+    with _send_lock("monero", "wallet"):
+        if _DRY_RUN.get():
+            result = monero.transfer(destination, send_atomic, do_not_relay=True)
+            _check("transfer", "tx_hash" in result, f"do_not_relay fee {monero.fee_from_atomic_ceil(result.get('fee', 0))}")
+            return result.get("tx_hash")
+        return monero.transfer(destination, send_atomic)["tx_hash"]
+
+
 def broadcast_withdrawal(network: str, index: int, destination: str, amount: str, fee: str) -> Optional[str]:
     entry = config.network(network)
+    if entry["family"] == "monero":
+        return _monero_withdrawal(destination, amount, fee)
     if entry["family"] == "utxo":
         return _utxo_transfer(network, index, destination, amount, fee)
     if entry["family"] == "evm":
@@ -525,6 +560,8 @@ def broadcast_withdrawal(network: str, index: int, destination: str, amount: str
 
 def broadcast_sweep(network: str, source_index: int, destination_index: int, amount: str, fee: str) -> Optional[str]:
     entry = config.network(network)
+    if entry["family"] == "monero":
+        raise ValueError("Monero settles directly; sweeps are unsupported")
     if entry["family"] == "utxo":
         destination = keys.derive_address(network, destination_index)
         return _utxo_transfer(network, source_index, destination, amount, fee, fee_from_amount=True)
@@ -540,6 +577,17 @@ def broadcast_sweep(network: str, source_index: int, destination_index: int, amo
 
 def get_native_balance(network: str, index: int) -> Optional[str]:
     entry = config.network(network)
+
+    if entry["family"] == "monero":
+        from samedepo_signer import monero
+
+        try:
+            params = {"account_index": 0}
+            if index > 0:
+                params["subaddr_indices"] = [index]
+            return monero.from_atomic_floor(monero.call("get_balance", params)["balance"])
+        except Exception:
+            return None
 
     if entry["family"] == "utxo":
         address = keys.derive_address(network, index)
@@ -695,6 +743,30 @@ def get_receipt(network: str, tx_hash: str) -> Optional[dict]:
             status = "confirmed" if result == "SUCCESS" else "failed"
         return {"status": status, "fee": fee, "confirmations": 20 if status == "confirmed" else 0}
 
+    if entry["family"] == "monero":
+        from samedepo_signer import monero
+
+        try:
+            result = monero.call("get_transfer_by_txid", {"txid": tx_hash, "account_index": 0})
+        except monero.WalletRpcError:
+            # Unknown to the wallet: broadcast dropped or not yet seen.
+            return {"status": "pending", "fee": None, "confirmations": 0, "seen": False}
+        except Exception:
+            return None
+        transfer = result.get("transfer") or {}
+        confirmations = int(transfer.get("confirmations") or 0)
+        if not confirmations and transfer.get("height"):
+            try:
+                confirmations = max(1, monero.ensure_daemon() - int(transfer["height"]) + 1)
+            except Exception:
+                confirmations = 0
+        fee = transfer.get("fee")
+        return {
+            "status": "confirmed" if confirmations > 0 else "pending",
+            "fee": monero.from_atomic_floor(fee) if fee is not None else None,
+            "confirmations": confirmations,
+        }
+
     if entry["family"] == "utxo":
         base = entry["esplora_url"]
         try:
@@ -725,6 +797,8 @@ def get_receipt(network: str, tx_hash: str) -> Optional[dict]:
 
 def broadcast_topup(network: str, source_index: int, destination_index: int, amount: str, fee: str) -> Optional[str]:
     entry = config.network(network)
+    if entry["family"] == "monero":
+        raise ValueError("Monero needs no gas top-ups")
     if entry["family"] == "evm":
         destination = keys.derive_address(network, destination_index)
         return _eth_native_transfer(source_index, destination, amount, fee, network)

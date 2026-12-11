@@ -75,7 +75,9 @@ class WithdrawalQuote
             return $this->fail('fee_unavailable');
         }
 
-        $method = $isToken ? 'burn' : (Network::family($network) === 'utxo' ? 'miner' : 'gas');
+        // Native sends on every non-EVM family pay a chain-calculated miner
+        // fee out of the amount; EVM pays gas on top.
+        $method = $isToken ? 'burn' : (Network::family($network) === 'evm' ? 'gas' : 'miner');
 
         if (Network::family($network) === 'tron' && $this->gasTreasury->policy($network)->energy_mode === 'rent') {
             $resources = $this->transferResources($network, $destination, null);

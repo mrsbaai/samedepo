@@ -27,8 +27,12 @@
     "file": "assets/usdt-C72ZycfX.svg",
     "src": "node_modules/cryptocurrency-icons/svg/color/usdt.svg"
   },
+  "node_modules/cryptocurrency-icons/svg/color/xmr.svg": {
+    "file": "assets/xmr-R2umpkjG.svg",
+    "src": "node_modules/cryptocurrency-icons/svg/color/xmr.svg"
+  },
   "resources/css/app.css": {
-    "file": "assets/app-4Vt1MU1X.css",
+    "file": "assets/app-BZlmxxjQ.css",
     "src": "resources/css/app.css",
     "isEntry": true
   },

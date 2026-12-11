@@ -232,6 +232,21 @@ def _tron(
     return result
 
 
+def _monero(destination: Optional[str] = None, amount: str = "0.00000100") -> Optional[str]:
+    """Non-relayed transfer to estimate the real fee; ceiled to 8 decimals."""
+    from samedepo_signer import monero
+
+    try:
+        if not destination:
+            destination = monero.call(
+                "get_address", {"account_index": 0, "subaddr_indices": [0]}
+            )["address"]
+        result = monero.transfer(destination, monero.to_atomic(amount), do_not_relay=True)
+        return monero.fee_from_atomic_ceil(result["fee"])
+    except Exception:
+        return None
+
+
 def estimate(
     network: str,
     token_transfer: bool = False,
@@ -253,4 +268,6 @@ def estimate(
         fee = _eth()
     elif config.family(network) == "evm":
         fee = _evm(network, token_transfer, destination, source_index)
+    elif config.family(network) == "monero":
+        fee = _monero(destination)
     return None if fee is None else {"fee": fee}

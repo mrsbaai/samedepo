@@ -12,6 +12,7 @@ use App\Models\Deposit;
 use App\Models\LedgerEntry;
 use App\Models\PlatformSettings;
 use App\Models\TreasurySweep;
+use App\Models\TreasuryWallet;
 use App\Models\UsdValuation;
 use App\Models\User;
 use App\Support\Network;
@@ -70,6 +71,8 @@ class DepositCreditor
                             'status' => 'forfeited',
                             'forfeited_at' => now(),
                         ]);
+
+                        $this->settleDirectly($locked);
 
                         event(new DepositForfeited($locked->fresh()));
                     });
@@ -242,7 +245,36 @@ class DepositCreditor
             'deposit_id' => $deposit->id,
         ]);
 
+        $this->settleDirectly($deposit);
+
         event(new DepositCredited($deposit->fresh()));
+    }
+
+    /**
+     * Direct-settlement networks (DEC-008): every deposit address already
+     * belongs to the treasury wallet, so a credited or forfeited deposit is
+     * treasury funds immediately — swept_at is stamped and available_funds
+     * incremented by gross_amount, all inside the caller's transaction. No
+     * sweep row is ever created for these networks.
+     */
+    private function settleDirectly(Deposit $deposit): void
+    {
+        if (! Network::settlesDirectly($deposit->network) || $deposit->swept_at !== null) {
+            return;
+        }
+
+        $wallet = TreasuryWallet::query()
+            ->where('network', $deposit->network)
+            ->lockForUpdate()
+            ->first();
+
+        if ($wallet !== null) {
+            $wallet->available_funds = bcadd((string) $wallet->available_funds, (string) $deposit->gross_amount, 8);
+            $wallet->save();
+        }
+
+        $deposit->swept_at = now();
+        $deposit->save();
     }
 
     private function calculateFee(string $gross, string $percent): string

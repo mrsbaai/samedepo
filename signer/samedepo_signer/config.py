@@ -131,6 +131,17 @@ NETWORKS: dict[str, dict] = {
         "rpc": lambda: os.environ.get("BSC_RPC_URL", ""), "chain_id": 56,
         "explorer": "https://bscscan.com/tx/{hash}", "native_symbol": "BNB",
     },
+    "monero": {
+        "family": "monero", "kind": "native", "chain": "monero", "address_group": "monero",
+        "seed_label": "MONERO", "decimals": 12,
+        "wallet_rpc_url": os.environ.get("MONERO_WALLET_RPC_URL", "http://127.0.0.1:18082/json_rpc"),
+        "wallet_rpc_user": os.environ.get("MONERO_WALLET_RPC_USER", ""),
+        "wallet_rpc_password": os.environ.get("MONERO_WALLET_RPC_PASSWORD", ""),
+        "wallet_file": os.environ.get("MONERO_WALLET_FILE", "samedepo-xmr"),
+        "wallet_password": os.environ.get("MONERO_WALLET_PASSWORD", ""),
+        "daemon_urls": [u.strip() for u in os.environ.get("MONERO_DAEMON_URLS", "").split(",") if u.strip()],
+        "explorer": "https://xmrchain.net/tx/{hash}", "native_symbol": "XMR",
+    },
 }
 
 

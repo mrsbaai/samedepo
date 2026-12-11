@@ -25,6 +25,7 @@ use App\Services\Blockchain\Providers\EtherscanNativeProvider;
 use App\Services\Blockchain\Providers\EvmLogsProvider;
 use App\Services\Blockchain\Providers\EvmNativeBisectProvider;
 use App\Services\Blockchain\Providers\FallbackBlockchainProvider;
+use App\Services\Blockchain\Providers\MoneroSignerProvider;
 use App\Services\Blockchain\Providers\NodeRealNativeProvider;
 use App\Services\Blockchain\Providers\NullBlockchainProvider;
 use App\Services\Blockchain\Providers\TronGridProvider;
@@ -138,6 +139,13 @@ class AppServiceProvider extends ServiceProvider
                 network: $network,
                 rpcUrl: $options['rpc'] ?? null,
                 gateRpcUrl: $options['gate_rpc'] ?? null,
+            ),
+            'monero_signer' => new MoneroSignerProvider(
+                network: $network,
+                broadcaster: new RemoteBlockchainBroadcaster(
+                    (string) config('blockchain.signer.url'),
+                    (string) config('blockchain.signer.api_key'),
+                ),
             ),
             default => new NullBlockchainProvider($network),
         };

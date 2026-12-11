@@ -10,7 +10,7 @@ from typing import Any
 
 from flask import Flask, request, jsonify, abort
 
-from samedepo_signer import auth, config, fees, keys, transactions
+from samedepo_signer import auth, config, fees, keys, monero, transactions
 from samedepo_signer.config import Config
 from samedepo_signer.transactions import InsufficientGas
 
@@ -33,6 +33,10 @@ def _broadcast(fn, *args, dry_run: bool = False):
             tx_hash = fn(*args)
         except InsufficientGas as exc:
             return jsonify({"error": "insufficient_gas", "required": exc.required, "available": exc.available}), 422
+        except monero.FundsLocked as exc:
+            return jsonify({"error": "funds_locked", "unlocked": exc.unlocked, "required": exc.required}), 422
+        except monero.WalletSyncing:
+            return jsonify({"error": "wallet_syncing"}), 503
         except Exception as exc:
             log.exception("broadcast failed")
             return jsonify({"error": "broadcast_failed", "message": str(exc)[:500]}), 503
@@ -131,7 +135,15 @@ def derive_xpubs():
 @app.route("/derive-address", methods=["POST"])
 def derive_address():
     body = _require_body(["network", "index"])
-    address = keys.derive_address(body["network"], int(body["index"]))
+    index = int(body["index"])
+    address = keys.derive_address(body["network"], index)
+    if config.family(body["network"]) == "monero":
+        # Expand the wallet so it watches this subaddress, and refuse to hand
+        # Laravel an address the wallet would not recognise.
+        wallet_address = monero.ensure_subaddress(index)
+        if wallet_address != address:
+            log.error("monero address mismatch at index %d", index)
+            return jsonify({"error": "monero_address_mismatch"}), 500
     return _json_response({"network": body["network"], "index": body["index"], "address": address})
 
 
@@ -182,6 +194,8 @@ def withdraw():
 @app.route("/sweep", methods=["POST"])
 def sweep():
     body = _require_body(["network", "source_index", "destination_index", "amount", "fee"])
+    if config.family(body["network"]) == "monero":
+        return jsonify({"error": "unsupported_for_network"}), 400
     dry_run = bool(body.get("dry_run"))
     if Config.manual_approval and not dry_run:
         abort(202, "Sweep queued for manual approval")
@@ -194,6 +208,22 @@ def sweep():
         body["fee"],
         dry_run=dry_run,
     )
+
+
+@app.route("/incoming", methods=["POST"])
+def incoming():
+    body = _require_body(["network", "indices"])
+    _validate_network(body["network"])
+    if config.family(body["network"]) != "monero":
+        return jsonify({"error": "unsupported_for_network"}), 400
+    indices = [_validate_index(i) for i in body["indices"]]
+    min_height = body.get("min_height")
+    try:
+        transactions = monero.incoming(indices, int(min_height) if min_height is not None else None)
+    except Exception:
+        log.exception("incoming scan failed")
+        return jsonify({"error": "wallet_rpc_unavailable"}), 503
+    return _json_response({"network": body["network"], "transactions": transactions})
 
 
 @app.route("/balance", methods=["POST"])
@@ -230,6 +260,8 @@ def receipt():
 def topup():
     body = _require_body(["network", "source_index", "destination_index", "amount", "fee"])
     _validate_network(body["network"])
+    if config.family(body["network"]) == "monero":
+        return jsonify({"error": "unsupported_for_network"}), 400
     source_index = _validate_index(body["source_index"], "source_index")
     destination_index = _validate_index(body["destination_index"], "destination_index")
     _validate_amount(body["amount"], "amount")
@@ -252,6 +284,8 @@ def topup():
 def speedup():
     body = _require_body(["network", "index", "tx_hash"])
     _validate_network(body["network"])
+    if config.family(body["network"]) == "monero":
+        return jsonify({"error": "unsupported_for_network"}), 400
     if config.family(body["network"]) != "evm":
         abort(400, "Speed-up is only supported on EVM networks")
     index = _validate_index(body["index"])

@@ -2,8 +2,8 @@
 
 use App\Support\Network;
 
-test('registry defines all nine networks with required fields', function () {
-    $expected = ['bitcoin', 'usdt_trc20', 'usdt_erc20', 'litecoin', 'ethereum', 'usdc_erc20', 'usdt_bep20', 'usdc_bep20', 'bnb'];
+test('registry defines all ten networks with required fields', function () {
+    $expected = ['bitcoin', 'usdt_trc20', 'usdt_erc20', 'litecoin', 'ethereum', 'usdc_erc20', 'usdt_bep20', 'usdc_bep20', 'bnb', 'monero'];
 
     expect(Network::keys())->toBe($expected);
 
@@ -94,7 +94,7 @@ test('present exposes withdrawal_tip only when configured', function () {
 test('valuationKeys returns all network keys plus distinct native keys', function () {
     expect(Network::valuationKeys())->toBe([
         'bitcoin', 'usdt_trc20', 'usdt_erc20', 'litecoin', 'ethereum',
-        'usdc_erc20', 'usdt_bep20', 'usdc_bep20', 'bnb',
+        'usdc_erc20', 'usdt_bep20', 'usdc_bep20', 'bnb', 'monero',
         'native_eth', 'native_trx', 'native_bnb',
     ]);
 });

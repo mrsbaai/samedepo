@@ -43,7 +43,17 @@ def _change(network: str):
     return _account(network).Change(Bip44Changes.CHAIN_EXT)
 
 
+def _monero():
+    from bip_utils import Monero, MoneroCoins, MoneroMnemonicDecoder
+
+    seed_bytes = MoneroMnemonicDecoder().Decode(_seed_for("monero"))
+    return Monero.FromSeed(seed_bytes, MoneroCoins.MONERO_MAINNET)
+
+
 def derive_address(network: str, index: int) -> str:
+    if config.family(network) == "monero":
+        wallet = _monero()
+        return wallet.PrimaryAddress() if index == 0 else wallet.Subaddress(index)
     return _change(network).AddressIndex(index).PublicKey().ToAddress()
 
 
