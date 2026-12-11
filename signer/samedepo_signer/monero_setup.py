@@ -47,6 +47,17 @@ def _generate_mnemonic() -> str:
     return MoneroMnemonicGenerator().FromWordsNumber(25)
 
 
+def _daemon_height(entry: dict) -> int:
+    """Probe the configured daemons for a height without touching the wallet —
+    no wallet exists yet when the restore runs."""
+    for url in entry["daemon_urls"]:
+        try:
+            return int(monero.daemon_rpc(url, "get_info")["height"])
+        except Exception:
+            continue
+    return 0
+
+
 def run(show_seed: bool = False, is_tty: Optional[bool] = None) -> dict:
     text = _seeds_text()
     mnemonic = _seed_value(text, SEED_LABEL)
@@ -61,7 +72,7 @@ def run(show_seed: bool = False, is_tty: Optional[bool] = None) -> dict:
     try:
         monero.rpc("open_wallet", {"filename": entry["wallet_file"], "password": entry["wallet_password"]})
     except Exception:
-        height = monero.ensure_daemon()
+        height = _daemon_height(entry)
         monero.rpc("restore_deterministic_wallet", {
             "filename": entry["wallet_file"],
             "password": entry["wallet_password"],

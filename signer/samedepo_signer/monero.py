@@ -123,7 +123,12 @@ def ensure_daemon() -> int:
             log.warning("monero daemon probe failed", extra={"daemon": url})
             continue
         if url != _active_daemon:
-            call("set_daemon", {"address": url.replace("https://", "").replace("http://", ""), "trusted": False})
+            ssl = "enabled" if url.startswith("https://") else "disabled"
+            call("set_daemon", {
+                "address": url.replace("https://", "").replace("http://", ""),
+                "trusted": False,
+                "ssl_support": ssl,
+            })
             _active_daemon = url
         return height
     raise RuntimeError(f"No Monero daemon reachable: {last_exc}")
@@ -136,7 +141,8 @@ def synced() -> bool:
 
 def address_map(indices: list[int]) -> dict[int, str]:
     """minor index → subaddress string for the requested derivation indexes."""
-    result = call("get_address", {"account_index": 0, "subaddr_indices": sorted(set(indices))})
+    wanted = sorted(set(indices))
+    result = call("get_address", {"account_index": 0, "address_index": wanted, "subaddr_indices": wanted})
     return {int(a["address_index"]): a["address"] for a in result.get("addresses", [])}
 
 
@@ -144,14 +150,14 @@ def ensure_subaddress(index: int) -> str:
     """Return the wallet's address at minor index, creating subaddresses up to
     it so the wallet watches it for incoming transfers."""
     try:
-        result = call("get_address", {"account_index": 0, "subaddr_indices": [index]})
+        result = call("get_address", {"account_index": 0, "address_index": [index], "subaddr_indices": [index]})
         addresses = result.get("addresses") or []
     except WalletRpcError:
         addresses = []
     if not addresses:
         existing = call("get_address", {"account_index": 0}).get("addresses") or []
         call("create_address", {"account_index": 0, "count": index + 1 - len(existing)})
-        addresses = call("get_address", {"account_index": 0, "subaddr_indices": [index]}).get("addresses") or []
+        addresses = call("get_address", {"account_index": 0, "address_index": [index], "subaddr_indices": [index]}).get("addresses") or []
     if not addresses:
         raise RuntimeError(f"wallet has no address at index {index}")
     return addresses[0]["address"]
