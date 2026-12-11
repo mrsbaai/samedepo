@@ -128,6 +128,7 @@ def ensure_daemon() -> int:
                 "address": url.replace("https://", "").replace("http://", ""),
                 "trusted": False,
                 "ssl_support": ssl,
+                "ssl_allow_any_cert": ssl == "enabled",
             })
             _active_daemon = url
         return height
